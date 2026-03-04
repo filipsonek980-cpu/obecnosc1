@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dziennik Elektroniczny Premium</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"></script>
+<style>
+body{margin:0;font-family:'Segoe UI',sans-serif;background:#f4f6fb}
+.sidebar{
+position:fixed;left:0;top:0;height:100%;width:220px;
+background:#1e293b;color:white;padding:20px}
+.sidebar h2{margin-top:0}
+.sidebar button{width:100%;margin:8px 0;padding:10px;border:none;border-radius:8px;background:#334155;color:white;cursor:pointer}
+.sidebar button:hover{background:#475569}
+.main{margin-left:240px;padding:20px}
+.card{background:white;padding:20px;border-radius:16px;box-shadow:0 8px 20px rgba(0,0,0,0.08);margin-bottom:20px}
+input,select{padding:10px;border-radius:8px;border:1px solid #ccc;margin:5px 0}
+button.primary{background:#2563eb;color:white;border:none;padding:10px 15px;border-radius:8px;cursor:pointer}
+button.primary:hover{background:#1d4ed8}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px;border-bottom:1px solid #e5e7eb;text-align:center}
+th{background:#e2e8f0}
+.present{background:#dcfce7}
+.absent{background:#fee2e2}
+.stat-box{font-weight:bold;margin-top:10px}
+@media(max-width:768px){
+.sidebar{position:relative;width:100%;height:auto}
+.main{margin-left:0}
+}
+</style>
+</head>
+<body>
+
+<div class="sidebar animate__animated animate__fadeInLeft">
+<h2>Dziennik</h2>
+<button onclick="showSection('attendance')">Frekwencja</button>
+<button onclick="showSection('stats')">Panel statystyk</button>
+</div>
+
+<div class="main">
+
+<div id="attendance" class="section">
+<div class="card animate__animated animate__fadeInUp">
+<h3>Zarządzanie klasą</h3>
+<input type="text" id="className" placeholder="Nazwa klasy">
+<button class="primary" onclick="loadClass()">Załaduj</button>
+<input type="date" id="attendanceDate" onchange="render()">
+<input type="text" id="studentName" placeholder="Dodaj ucznia">
+<button class="primary" onclick="addStudent()">Dodaj</button>
+</div>
+
+<div class="card">
+<table>
+<thead>
+<tr><th>#</th><th>Uczeń</th><th>Obecność</th><th>%</th><th>Usuń</th></tr>
+</thead>
+<tbody id="studentTable"></tbody>
+</table>
+<div class="stat-box" id="dailyStats"></div>
+</div>
+</div>
+
+<div id="stats" class="section" style="display:none">
+<div class="card animate__animated animate__fadeInUp">
+<h3>Statystyki klasy</h3>
+<canvas id="attendanceChart"></canvas>
+<div id="bestStudent"></div>
+</div>
+</div>
+
+</div>
+
+<script>
+let data=JSON.parse(localStorage.getItem('librusLike'))||{};
+let currentClass="";
+let chart;
+
+document.getElementById('attendanceDate').value=new Date().toISOString().split('T')[0];
+
+function save(){localStorage.setItem('librusLike',JSON.stringify(data));}
+
+function showSection(id){
+document.querySelectorAll('.section').forEach(s=>s.style.display='none');
+document.getElementById(id).style.display='block';}
+
+function loadClass(){
+currentClass=document.getElementById('className').value.trim();
+if(!currentClass)return alert('Podaj nazwę klasy');
+if(!data[currentClass])data[currentClass]=[];
+render();
+}
+
+function addStudent(){
+let name=document.getElementById('studentName').value.trim();
+if(!name)return;
+data[currentClass].push({name:name,attendance:{}});
+document.getElementById('studentName').value='';
+save();render();}
+
+function toggle(i){
+let d=document.getElementById('attendanceDate').value;
+data[currentClass][i].attendance[d]=!data[currentClass][i].attendance[d];
+save();render();}
+
+function del(i){if(confirm('Usunąć?')){data[currentClass].splice(i,1);save();render();}}
+
+function percent(st){let t=0,p=0;for(let d in st.attendance){t++;if(st.attendance[d])p++;}return t?Math.round(p/t*100):0;}
+
+function render(){
+if(!currentClass)return;
+let list=data[currentClass];
+let d=document.getElementById('attendanceDate').value;
+let tbody=document.getElementById('studentTable');tbody.innerHTML='';
+let present=0;
+list.forEach((st,i)=>{
+let is=st.attendance[d];if(is)present++;
+let row=document.createElement('tr');
+row.className=is?'present':'absent';
+row.innerHTML=`<td>${i+1}</td><td>${st.name}</td><td><button onclick="toggle(${i})">${is?'Obecny':'Nieobecny'}</button></td><td>${percent(st)}%</td><td><button onclick="del(${i})">X</button></td>`;
+tbody.appendChild(row);
+});
+let daily=Math.round((present/list.length||0)*100);
+document.getElementById('dailyStats').innerText=`Obecnych dziś: ${present}/${list.length} (${daily}%)`;
+renderStats();
+}
+
+function renderStats(){
+if(!currentClass)return;
+let list=data[currentClass];
+let labels=list.map(s=>s.name);
+let values=list.map(s=>percent(s));
+if(chart)chart.destroy();
+chart=new Chart(document.getElementById('attendanceChart'),{type:'bar',data:{labels:labels,datasets:[{label:'Frekwencja %',data:values}]},options:{responsive:true}});
+let best=[...list].sort((a,b)=>percent(b)-percent(a))[0];
+if(best)document.getElementById('bestStudent').innerHTML=`🏆 Najlepsza frekwencja: ${best.name} (${percent(best)}%)`;
+}
+</script>
+
+</body>
+</html>
